@@ -1,5 +1,13 @@
 # iADUAN IPV
 
+## iADUAN IPV di GitHub Pages
+
+- [Borang Staf](https://ipvdvs.github.io/iAduanIPV/) dan [Dashboard Admin](https://ipvdvs.github.io/iAduanIPV/?view=admin).
+- Antara muka 3D Clay menggunakan popup di tengah skrin, penunjuk loading dan butang **Pasang PWA**.
+- Tekan **Sambung ke iADUAN**. Tetingkap Google mengesahkan akaun dan perlu kekal terbuka sepanjang sesi. Jika Google gagal membuka aplikasi ketika beberapa akaun sedang log masuk, gunakan sesi Chrome yang hanya log masuk akaun pemilik DEV.
+- GitHub Pages diterbitkan daripada folder `docs` pada branch `main`. Service worker menyimpan halaman dan manifest untuk kegunaan asas luar talian. Penghantaran, gambar dan laporan memerlukan sambungan backend.
+- Deployment DEV di Apps Script kekal terhad kepada pemilik Gmail. Staf menggunakan versi 3 dan Admin versi 2. `gas-pages/PagesBridge.gs` menyimpan kod sambungan yang digunakan oleh kedua-dua projek.
+
 Sistem pengurusan aduan kerosakan dan penyelenggaraan untuk Institut Pengurusan Veterinar (IPV), dengan sasaran Progressive Web App (PWA) yang ringkas dan mesra telefon pintar.
 
 Projek ini bertujuan memudahkan warga IPV menghantar aduan serta membantu pentadbir merekod, memantau dan mengemas kini tindakan penyelenggaraan.
