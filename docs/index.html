@@ -133,7 +133,7 @@ dialog[open] {animation:dialog-in .18s ease-out}
 </header>
 <main class="shell workspace">
   <section class="hero">
-    <div><p class="eyebrow">iADUAN IPV</p><h1 id="heroTitle">Aduan kerosakan</h1><p id="heroCopy">Laporkan kerosakan fasiliti institut dan dapatkan nombor rujukan.</p></div>
+    <div><h1 id="heroTitle">Aduan kerosakan</h1><p id="heroCopy">Laporkan kerosakan fasiliti institut dan dapatkan nombor rujukan.</p></div>
     <div class="clay-art" aria-hidden="true"><span>✓</span></div>
   </section>
   <section class="connection" aria-label="Sambungan sistem">
@@ -638,11 +638,13 @@ document.getElementById('images')
       submitting = true;
       submitBtn.disabled = true;
       submitBtn.textContent = 'Menyediakan gambar…';
+      const finishImages = startLocalLoading('Menyediakan aduan dan gambar');
 
       
       // Baca gambar sebelum menghantar aduan
       prepareImages()
         .then(function(images) {
+          finishImages();
           const requestId = getOrCreateRequestId();
 
           const payload = {
@@ -689,6 +691,7 @@ document.getElementById('images')
 
         })
         .catch(function(error) {
+          finishImages();
           submitting = false;
           submitBtn.disabled = false;
           submitBtn.textContent = 'Hantar Aduan';
@@ -1590,6 +1593,7 @@ async function prepareMonthlyReport() {
 const button = document.getElementById('monthlyReportBtn');
 button.disabled = true;
 button.textContent = 'Menjana laporan…';
+const finishReport = startLocalLoading('Menjana laporan bulanan');
 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 try {
   const report = buildMonthlyReportData(month, year);
@@ -1602,6 +1606,7 @@ try {
 } catch (error) {
   pwaAlert('Gagal menyediakan laporan: ' + error.message);
 } finally {
+  finishReport();
   button.disabled = false;
   button.textContent = 'Jana Laporan Bulanan';
 }
@@ -2261,6 +2266,8 @@ const connectButton = document.getElementById('connectBackend');
 const connectionText = document.getElementById('connectionText');
 const activity = document.getElementById('activity');
 const pending = new Map();
+const localLoading = new Map();
+let endConnectionLoading = () => {};
 let popup;
 let bridge;
 let bridgeOrigin;
@@ -2271,10 +2278,20 @@ let installPrompt;
 let connectedBefore = false;
 
 function updateActivity() {
-  const latest = Array.from(pending.values()).at(-1);
+  const latest = Array.from(pending.values()).at(-1) || Array.from(localLoading.values()).at(-1);
   activity.textContent = latest ? latest.label + '…' : '';
   activity.hidden = !latest;
   view.setAttribute('aria-busy', String(Boolean(latest)));
+}
+
+function startLocalLoading(label) {
+  const token = Symbol(label);
+  localLoading.set(token, {label});
+  updateActivity();
+  return () => {
+    localLoading.delete(token);
+    updateActivity();
+  };
 }
 
 function centerPopup(title, content, options = {}) {
@@ -2329,6 +2346,7 @@ function setConnection(ready, message) {
 function disconnect(message, closePopup = true) {
   clearTimeout(connectionTimer);
   clearInterval(popupTimer);
+  endConnectionLoading();
   bridge = null;
   bridgeOrigin = null;
   channel = null;
@@ -2359,6 +2377,7 @@ function startConnection() {
   }
   connectButton.disabled = true;
   connectButton.textContent = 'Menyambung…';
+  endConnectionLoading = startLocalLoading('Menunggu sambungan Google');
   popupTimer = setInterval(() => {
     if (popup && popup.closed) disconnect('Sambungan Google telah ditutup. Sambung semula untuk meneruskan.', false);
   }, 700);
@@ -2375,6 +2394,7 @@ window.addEventListener('message', event => {
   if (!popup || !channel || !event.source || !data || data.channel !== channel || data.role !== mode) return;
   if (data.type === 'iaduan:ready' && !bridge) {
     clearTimeout(connectionTimer);
+    endConnectionLoading();
     bridge = event.source;
     bridgeOrigin = event.origin;
     connectedBefore = true;
