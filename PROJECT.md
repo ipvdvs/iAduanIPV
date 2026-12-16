@@ -1,5 +1,13 @@
 # Pelan Projek iADUAN IPV
 
+## Fasa GitHub Pages dan PWA DEV — 16 Disember 2026
+
+GitHub Pages di `https://ipvdvs.github.io/iAduanIPV/` menyampaikan halaman Staf dan laluan `?view=admin`. Halaman menggunakan tema 3D Clay, dialog responsif dan animasi loading. Manifest PWA dan service worker berada di `docs/`.
+
+Apps Script kekal sebagai backend. Tetingkap Google membuka sambungan `pagesBridge` pada deployment masing-masing. Fungsi `iaduanPagesRpc` mengehadkan kaedah yang boleh digunakan mengikut peranan dan menyemak identiti di pelayan. Semakan PIN dan pemulihan UUID menggunakan fungsi sedia ada. GitHub Pages menerbitkan antara muka awam, sementara operasi dan data kekal di bawah akses Gmail DEV.
+
+Halaman Staf dan Admin telah dibuka melalui Pages. Dialog makluman laporan telah diperiksa dalam browser. Sesi Chrome biasa yang mempunyai berbilang akaun Google gagal membuka popup backend, jadi semakan operasi sebenar melalui Pages menggunakan sesi Google pemilik tunggal.
+
 Tarikh asas dokumentasi: 13 Oktober 2026.
 
 ## Status terkini — Fasa 6.2 Final DEV checkpoint
