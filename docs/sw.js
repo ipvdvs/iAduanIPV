@@ -1,4 +1,4 @@
-const cacheName = 'iaduan-ipv-shell-v1';
+const cacheName = 'iaduan-ipv-shell-v2';
 const prefix = 'iaduan-ipv-shell-';
 const shell = new URL('./index.html', self.location).href;
 const manifest = new URL('./iaduan.webmanifest', self.location).href;
@@ -19,7 +19,18 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     const scope = new URL(self.registration.scope);
     if (url.pathname !== scope.pathname && url.pathname !== new URL(shell).pathname) return;
-    event.respondWith(fetch(request).catch(() => caches.match(shell)));
+    event.respondWith(fetch(request).then(async response => {
+      if (response.ok) {
+        const saved = response.clone();
+        try {
+          const cache = await caches.open(cacheName);
+          await cache.put(shell, saved);
+        } catch (error) {
+          // The online page remains usable when storage is unavailable.
+        }
+      }
+      return response;
+    }).catch(() => caches.match(shell)));
   } else if (url.href === manifest) {
     event.respondWith(fetch(request).catch(() => caches.match(manifest)));
   }
