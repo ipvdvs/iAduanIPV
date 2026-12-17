@@ -26,7 +26,7 @@ button, .nav-item {min-height:45px; border:0; border-radius:16px; padding:.65rem
 button:hover:not(:disabled), .nav-item:hover {transform:translateY(-2px)}
 button:active:not(:disabled) {transform:translateY(3px); box-shadow:0 2px 0 #a9c8b8}
 button:disabled {cursor:not-allowed; opacity:.58}
-button.primary, #connectBackend, #monthlyReportBtn {background:var(--forest) !important;color:white !important; box-shadow:0 5px 0 #123e32,0 9px 15px #204a3d26,inset 0 2px 2px #fff4}
+button.primary, #monthlyReportBtn {background:var(--forest) !important;color:white !important; box-shadow:0 5px 0 #123e32,0 9px 15px #204a3d26,inset 0 2px 2px #fff4}
 .shell {max-width:1160px; padding:18px 22px; margin:auto}
 .topbar {display:flex; align-items:center; justify-content:space-between; gap:18px; padding-block:24px}
 .brand {display:flex; align-items:center; gap:13px; text-decoration:none; color:var(--ink)}
@@ -120,6 +120,10 @@ dialog[open] {animation:dialog-in .18s ease-out}
   @page {size:A4 portrait;margin:14mm}
 }
 
+.pin-login {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pin-login label {margin:0}
+.pin-login input {width:110px;letter-spacing:.2em}
+
 </style>
 </head>
 <body>
@@ -137,11 +141,16 @@ dialog[open] {animation:dialog-in .18s ease-out}
     <div class="clay-art" aria-hidden="true"><span>✓</span></div>
   </section>
   <section class="connection" aria-label="Sambungan sistem">
-    <p id="connectionText" role="status" aria-live="polite">Sambungkan akaun Google yang dibenarkan untuk mula.</p>
-    <button id="connectBackend" type="button">Sambung ke iADUAN</button>
+    <p id="connectionText" role="status" aria-live="polite">Masukkan PIN enam digit untuk memulakan sesi.</p>
+    <form id="pinLogin" class="pin-login">
+      <label for="loginPin">PIN anda</label>
+      <input id="loginPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" minlength="6" required>
+      <button class="primary" id="loginButton" type="submit">Log Masuk</button>
+    </form>
+    <button id="logoutButton" type="button" hidden>Log Keluar</button>
   </section>
   <p id="activity" class="activity" role="status" aria-live="polite" hidden></p>
-  <div id="view" class="view"></div>
+  <div id="view" class="view" hidden></div>
   <footer>Institut Pengurusan Veterinar</footer>
 </main>
 <template id="staff-markup">
@@ -156,17 +165,10 @@ dialog[open] {animation:dialog-in .18s ease-out}
       <form id="complaintForm">
         <label for="staff">Nama anda</label>
         <select id="staff" required>
-          <option value="">Sambung dahulu untuk memuatkan nama</option>
+          <option value="">Memuatkan nama selepas log masuk</option>
         </select>
 
-        <label for="staffPin">PIN staf (6 digit)</label>
-        <input type="password" id="staffPin" inputmode="numeric"
-          autocomplete="off" pattern="[0-9]{6}" minlength="6"
-          maxlength="6" placeholder="Masukkan PIN peribadi"
-          aria-describedby="pinHint" required>
-        <p class="hint" id="pinHint">
-          PIN staf disemak sebelum aduan direkodkan.
-        </p>
+        
 
         <label for="location">
   Lokasi kerosakan
@@ -373,7 +375,7 @@ dialog[open] {animation:dialog-in .18s ease-out}
     <div id="message"
          role="status"
          class="notice">
-      Sambung untuk memuatkan rekod aduan.
+      Log masuk untuk memuatkan rekod aduan.
     </div>
 
     <div id="complaintList"></div>
@@ -610,6 +612,11 @@ document.getElementById('images')
             return;
           }
 
+          const staffField = document.getElementById('staff');
+          if (data.staff.length === 1) {
+            staffField.value = data.staff[0].id;
+            staffField.disabled = true;
+          }
           formReady = true;
           submitBtn.disabled = recoveringPending;
         })
@@ -650,7 +657,6 @@ document.getElementById('images')
           const payload = {
             staffId:
               document.getElementById('staff').value,
-            staffPin: document.getElementById('staffPin').value,
             location:
               document.getElementById('location').value,
             description:
@@ -662,7 +668,6 @@ document.getElementById('images')
           pwaRpc.run
             .withSuccessHandler(function(result) {
               submitting = false;
-              document.getElementById('staffPin').value = '';
               if (!result || result.success !== true ||
                   result.requestId !== requestId ||
                   !/^IPV-\d{4}-\d{4,}$/.test(result.complaintId)) {
@@ -676,7 +681,6 @@ document.getElementById('images')
             })
             .withFailureHandler(function(error) {
               submitting = false;
-              document.getElementById('staffPin').value = '';
               submitBtn.disabled = false;
               submitBtn.textContent = 'Hantar Aduan';
 
@@ -732,6 +736,7 @@ document.getElementById('images')
       restorePendingSubmission();
     });
   
+
 </script>
 <script type="text/plain" id="admin-controller">
 
@@ -2241,55 +2246,39 @@ if (!filtered.length) {
 </script>
 <script>
 const mode = new URLSearchParams(location.search).get('view') === 'admin' ? 'admin' : 'staff';
-const definitions = {
-  staff: {
-    endpoint: 'https://script.google.com/macros/s/AKfycby4uyy0GSceXOhR00ZdnMsdzvJZUNmxllZbR74T-2X_q3VC2qJ87PANOnWNT4nFlYcbMw/exec',
-    methods: {
-      getFormOptions: 'Memuatkan senarai staf',
-      checkComplaintSubmissionStatus: 'Menyemak rujukan aduan',
-      submitComplaint: 'Menghantar aduan dan gambar'
-    }
-  },
-  admin: {
-    endpoint: 'https://script.google.com/macros/s/AKfycbzbnYMaGiLhjZqGC0BtOqYDBkbVSwmAQ4VDxqT5GFeSGXUdDje88H6okKTFJczHBF02/exec',
-    methods: {
-      getAdminComplaints: 'Memuatkan aduan',
-      getAdminComplaintImages: 'Memuatkan gambar',
-      getAdminActionHistory: 'Memuatkan sejarah tindakan',
-      checkAdminActionSaveStatus: 'Menyemak simpanan tindakan',
-      saveAdminAction: 'Menyimpan tindakan'
-    }
-  }
+const endpoint = 'https://script.google.com/macros/s/AKfycbxSXsI8zN5KxCVF0rcF7AEp3WHoOUK2YkWqJbna_P7pKxYeBQg6SgcElacaF6JH043Bcg/exec';
+const sessionKey = 'iaduan-ipv-pin-session-v1';
+const labels = {
+  login:'Mengesahkan PIN', session:'Menyemak sesi', logout:'Log keluar',
+  getFormOptions:'Memuatkan borang', checkComplaintSubmissionStatus:'Menyemak rujukan aduan',
+  submitComplaint:'Menghantar aduan dan gambar', getAdminComplaints:'Memuatkan aduan',
+  getAdminComplaintImages:'Memuatkan gambar', getAdminActionHistory:'Memuatkan sejarah tindakan',
+  checkAdminActionSaveStatus:'Menyemak simpanan tindakan', saveAdminAction:'Menyimpan tindakan'
 };
 const view = document.getElementById('view');
-const connectButton = document.getElementById('connectBackend');
+const loginForm = document.getElementById('pinLogin');
+const loginPin = document.getElementById('loginPin');
+const loginButton = document.getElementById('loginButton');
+const logoutButton = document.getElementById('logoutButton');
 const connectionText = document.getElementById('connectionText');
 const activity = document.getElementById('activity');
-const pending = new Map();
 const localLoading = new Map();
-let endConnectionLoading = () => {};
-let popup;
-let bridge;
-let bridgeOrigin;
-let channel;
-let connectionTimer;
-let popupTimer;
+let token = '';
+let active = false;
 let installPrompt;
-let connectedBefore = false;
 
 function updateActivity() {
-  const latest = Array.from(pending.values()).at(-1) || Array.from(localLoading.values()).at(-1);
-  activity.textContent = latest ? latest.label + '…' : '';
+  const latest = Array.from(localLoading.values()).at(-1);
+  activity.textContent = latest ? latest + '…' : '';
   activity.hidden = !latest;
   view.setAttribute('aria-busy', String(Boolean(latest)));
 }
-
 function startLocalLoading(label) {
-  const token = Symbol(label);
-  localLoading.set(token, {label});
+  const key = Symbol(label);
+  localLoading.set(key, label);
   updateActivity();
   return () => {
-    localLoading.delete(token);
+    localLoading.delete(key);
     updateActivity();
   };
 }
@@ -2312,12 +2301,11 @@ function centerPopup(title, content, options = {}) {
   top.append(heading, close);
   body.append(content);
   dialog.append(top, body);
-  dialog.addEventListener('close', () => dialog.remove(), {once: true});
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
   document.body.append(dialog);
   dialog.showModal();
   return dialog;
 }
-
 function pwaAlert(message) {
   centerPopup('Makluman', document.createTextNode(message));
 }
@@ -2335,121 +2323,97 @@ function pwaConfirm(message) {
   ok.onclick = () => dialog.close('ok');
   return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), {once:true}));
 }
-
-function setConnection(ready, message) {
-  connectButton.disabled = false;
-  connectButton.hidden = ready;
-  connectButton.textContent = connectedBefore ? 'Sambung Semula' : 'Sambung ke iADUAN';
-  connectionText.textContent = message;
+function keepSession(value) {
+  token = value;
+  try {
+    if (value) sessionStorage.setItem(sessionKey, value);
+    else sessionStorage.removeItem(sessionKey);
+  } catch (error) {
+    // Sesi masih boleh digunakan dalam halaman ini jika storan tab disekat.
+  }
 }
 
-function disconnect(message, closePopup = true) {
-  clearTimeout(connectionTimer);
-  clearInterval(popupTimer);
-  endConnectionLoading();
-  bridge = null;
-  bridgeOrigin = null;
-  channel = null;
-  if (closePopup && popup && !popup.closed) popup.close();
-  popup = null;
-  for (const request of pending.values()) {
-    clearTimeout(request.timer);
-    request.reject(new Error('Sambungan terputus. Semak status sebelum cuba lagi.'));
-  }
-  pending.clear();
-  updateActivity();
-  const submit = document.getElementById('submitBtn');
-  if (submit) submit.disabled = true;
-  setConnection(false, message);
-}
-
-function startConnection() {
-  disconnect('Membuka pengesahan Google…');
-  channel = crypto.randomUUID();
-  const url = new URL(definitions[mode].endpoint);
-  url.searchParams.set('pagesBridge', channel);
-  const left = Math.max(0, window.screenX + Math.floor((window.outerWidth - 470) / 2));
-  const top = Math.max(0, window.screenY + Math.floor((window.outerHeight - 440) / 2));
-  popup = window.open(url.href, 'iaduan-' + mode, 'popup,width=470,height=440,left=' + left + ',top=' + top);
-  if (!popup) {
-    disconnect('Pelayar menyekat tetingkap Google. Benarkan tetingkap timbul dan cuba lagi.');
-    return;
-  }
-  connectButton.disabled = true;
-  connectButton.textContent = 'Menyambung…';
-  endConnectionLoading = startLocalLoading('Menunggu sambungan Google');
-  popupTimer = setInterval(() => {
-    if (popup && popup.closed) disconnect('Sambungan Google telah ditutup. Sambung semula untuk meneruskan.', false);
-  }, 700);
-  connectionTimer = setTimeout(() => {
-    disconnect('Sambungan belum disahkan. Log masuk dengan akaun yang dibenarkan dan cuba lagi.', false);
-  }, 120000);
-}
-connectButton.addEventListener('click', startConnection);
-
-window.addEventListener('message', event => {
-  // The Apps Script sandbox has a Google-hosted origin. Bind the peer to the fresh request nonce.
-  if (!/^https:\/\/(?:[a-z0-9-]+-script\.googleusercontent\.com|script\.googleusercontent\.com|script\.google\.com)$/.test(event.origin)) return;
-  const data = event.data;
-  if (!popup || !channel || !event.source || !data || data.channel !== channel || data.role !== mode) return;
-  if (data.type === 'iaduan:ready' && !bridge) {
-    clearTimeout(connectionTimer);
-    endConnectionLoading();
-    bridge = event.source;
-    bridgeOrigin = event.origin;
-    connectedBefore = true;
-    setConnection(true, 'Disambungkan ke iADUAN');
-    document.dispatchEvent(new Event('iaduan:connected'));
-    return;
-  }
-  if (event.source !== bridge || event.origin !== bridgeOrigin || data.type !== 'iaduan:result') return;
-  const request = pending.get(data.id);
-  if (!request) return;
-  clearTimeout(request.timer);
-  pending.delete(data.id);
-  updateActivity();
-  if (data.ok === true) request.resolve(data.result);
-  else request.reject(new Error(typeof data.error === 'string' ? data.error : 'Operasi tidak berjaya.'));
-});
-
-function requestBackend(method, args) {
-  if (!Object.hasOwn(definitions[mode].methods, method)) return Promise.reject(new Error('Operasi tidak tersedia.'));
-  if (!bridge) {
-    connectButton.hidden = false;
-    return Promise.reject(new Error('Tekan Sambung ke iADUAN dan log masuk Google sebelum meneruskan.'));
-  }
-  return new Promise((resolve, reject) => {
-    const id = crypto.randomUUID();
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      updateActivity();
-      reject(new Error('Masa menunggu tamat. Semak status sebelum menghantar semula.'));
-    }, 90000);
-    pending.set(id, {resolve, reject, timer, label: definitions[mode].methods[method]});
-    updateActivity();
-    try {
-      bridge.postMessage({type:'iaduan:request', channel, id, role:mode, method, args}, bridgeOrigin);
-    } catch (err) {
-      clearTimeout(timer);
-      pending.delete(id);
-      updateActivity();
-      reject(new Error('Sambungan terputus. Semak status sebelum cuba lagi.'));
+async function requestBackend(method, args) {
+  if (!Object.hasOwn(labels, method)) throw new Error('Operasi tidak tersedia.');
+  if (method !== 'login' && !token) throw new Error('Log masuk menggunakan PIN.');
+  const finish = startLocalLoading(labels[method]);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST', credentials: 'omit', cache: 'no-store',
+      headers: {'Content-Type':'text/plain;charset=UTF-8'},
+      body: JSON.stringify({method, args, token: method === 'login' ? '' : token}),
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error('API iADUAN belum dapat dihubungi.');
+    const data = await response.json();
+    if (data.ok === true) return data.data;
+    if (data.code === 'AUTH') {
+      keepSession('');
+      if (active) location.reload();
     }
-  });
+    throw new Error(data.message || 'Operasi tidak berjaya.');
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('Masa menunggu tamat. Semak status sebelum menghantar semula.');
+    if (error instanceof TypeError || error.name === 'SyntaxError') {
+      throw new Error('Sambungan ke API iADUAN gagal. Semak internet dan cuba lagi.');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    finish();
+  }
 }
-
-function rpcHandlers(success = () => {}, failure = pwaAlert) {
+function rpcHandlers(success = () => {}, failure = error => pwaAlert(error.message)) {
   const handlers = {
     withSuccessHandler: callback => rpcHandlers(callback, failure),
     withFailureHandler: callback => rpcHandlers(success, callback)
   };
-  for (const method of Object.keys(definitions[mode].methods)) {
-    handlers[method] = (...args) =>
-      requestBackend(method, args).then(success, failure);
+  for (const method of Object.keys(labels)) {
+    handlers[method] = (...args) => requestBackend(method, args).then(success, failure);
   }
   return handlers;
 }
 const pwaRpc = {get run() {return rpcHandlers();}};
+
+function showSignedIn(profile) {
+  if (mode === 'admin' && profile.role !== 'admin') {
+    connectionText.textContent = 'PIN ini untuk Staf. Pilih tab Staf atau masukkan PIN Admin.';
+    return false;
+  }
+  active = true;
+  connectionText.textContent = 'Log masuk sebagai ' + profile.name;
+  loginForm.hidden = true;
+  logoutButton.hidden = false;
+  view.hidden = false;
+  document.dispatchEvent(new Event('iaduan:connected'));
+  return true;
+}
+loginForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (loginButton.disabled || !loginForm.reportValidity()) return;
+  const pin = loginPin.value;
+  loginPin.value = '';
+  loginButton.disabled = true;
+  connectionText.textContent = 'Mengesahkan PIN…';
+  try {
+    const result = await requestBackend('login', [pin]);
+    keepSession(result.token);
+    if (!showSignedIn(result.profile)) loginPin.focus();
+  } catch (error) {
+    connectionText.textContent = error.message;
+    loginPin.focus();
+  } finally {
+    loginButton.disabled = false;
+  }
+});
+logoutButton.addEventListener('click', async () => {
+  logoutButton.disabled = true;
+  try {await requestBackend('logout', []);} catch (error) {}
+  keepSession('');
+  location.reload();
+});
 
 if (mode === 'admin') {
   document.title = 'Urus Setia · iADUAN IPV';
@@ -2470,9 +2434,7 @@ window.addEventListener('beforeinstallprompt', event => {
   installButton.hidden = false;
 });
 window.addEventListener('appinstalled', () => {installButton.hidden = true;});
-if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
-  installButton.hidden = true;
-}
+if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) installButton.hidden = true;
 installButton.addEventListener('click', async () => {
   if (installPrompt) {
     await installPrompt.prompt();
@@ -2482,16 +2444,28 @@ installButton.addEventListener('click', async () => {
   pwaAlert('Pada iPhone, buka menu Kongsi dan pilih Tambah ke Skrin Utama. Pada Android atau komputer, pilih Pasang Aplikasi dalam menu pelayar.');
 });
 
-function updateNetwork() {
-  if (!navigator.onLine) disconnect('Tiada internet. Sambung ke internet untuk memuatkan atau menghantar aduan.');
-  else if (!bridge && !popup) setConnection(false, 'Sambungkan akaun Google yang dibenarkan untuk mula.');
+async function restoreSession() {
+  try {token = sessionStorage.getItem(sessionKey) || '';} catch (error) {}
+  if (!token || !navigator.onLine) return;
+  loginButton.disabled = true;
+  try {
+    showSignedIn(await requestBackend('session', []));
+  } catch (error) {
+    keepSession('');
+    connectionText.textContent = 'Masukkan PIN enam digit untuk memulakan sesi.';
+  } finally {
+    loginButton.disabled = false;
+  }
 }
-window.addEventListener('online', updateNetwork);
-window.addEventListener('offline', updateNetwork);
-updateNetwork();
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-}
+window.addEventListener('offline', () => {
+  connectionText.textContent = 'Tiada internet. Aduan dan rekod tindakan memerlukan sambungan.';
+});
+window.addEventListener('online', () => {
+  if (active) connectionText.textContent = 'Sesi log masuk aktif.';
+  else connectionText.textContent = 'Masukkan PIN enam digit untuk memulakan sesi.';
+});
+restoreSession();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 </script>
 </body>
