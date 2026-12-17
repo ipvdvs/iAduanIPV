@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#e9f3ec">
 <meta name="description" content="Sistem aduan kerosakan Institut Pengurusan Veterinar.">
 <title>iADUAN IPV</title>
@@ -2258,7 +2259,9 @@ if (!filtered.length) {
     document.addEventListener('iaduan:connected', loadComplaints);
 </script>
 <script>
-const mode = new URLSearchParams(location.search).get('view') === 'admin' ? 'admin' : 'staff';
+const initialQuery = new URLSearchParams(location.search);
+const hasGoogleReturn = initialQuery.has('state') && (initialQuery.has('code') || initialQuery.has('error'));
+const mode = initialQuery.get('view') === 'admin' || hasGoogleReturn ? 'admin' : 'staff';
 const endpoint = 'https://script.google.com/macros/s/AKfycbxSXsI8zN5KxCVF0rcF7AEp3WHoOUK2YkWqJbna_P7pKxYeBQg6SgcElacaF6JH043Bcg/exec';
 const sessionKey = 'iaduan-ipv-pin-session-v1';
 const labels = {
@@ -2421,7 +2424,7 @@ loginForm.addEventListener('submit', async event => {
 logoutButton.addEventListener('click', async () => {
   logoutButton.disabled = true;
   if (mode === 'admin') {
-    disconnectAdmin('Sesi Admin tamat.');
+    await disconnectAdmin();
     return;
   }
   try {await requestBackend('logout', []);} catch (error) {}
@@ -2484,104 +2487,116 @@ window.addEventListener('online', () => {
 if (mode === 'staff') restoreSession();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
-const adminEndpoint = 'https://script.google.com/macros/s/AKfycbzbnYMaGiLhjZqGC0BtOqYDBkbVSwmAQ4VDxqT5GFeSGXUdDje88H6okKTFJczHBF02/exec';
+const adminEndpoint = 'https://script.google.com/macros/s/AKfycbxweHN04S8ku7YIDHun3pxjg0AP78dqZHCM4v_eNZTVEI4rwWircs9UFY5zpqFVgiyw/exec';
+const adminSessionKey = 'iaduan-ipv-admin-google-session-v2';
+const adminStateKey = 'iaduan-ipv-admin-google-state-v2';
 const googleButton = document.getElementById('googleLogin');
-const adminCalls = new Map();
-let adminPopup, adminBridge, adminOrigin, adminNonce, adminTimer, adminWatch;
-let finishGoogle = () => {};
+let adminToken = '';
 
-function disconnectAdmin(message) {
-  clearTimeout(adminTimer);
-  clearInterval(adminWatch);
-  finishGoogle();
-  adminBridge = null;
-  adminOrigin = null;
-  adminNonce = null;
-  if (adminPopup && !adminPopup.closed) adminPopup.close();
-  adminPopup = null;
-  for (const call of adminCalls.values()) {
-    clearTimeout(call.timer);
-    call.reject(new Error('Sambungan Admin telah tamat. Log masuk semula.'));
-  }
-  adminCalls.clear();
-  if (active) {
-    location.reload();
-    return;
-  }
-  googleButton.disabled = false;
-  connectionText.textContent = message;
+function storeAdminToken(value) {
+  adminToken = value;
+  try {
+    if (value) sessionStorage.setItem(adminSessionKey,value);
+    else sessionStorage.removeItem(adminSessionKey);
+  } catch (error) {}
 }
 
-function openAdmin() {
-  if (adminPopup) disconnectAdmin('Membuka tetingkap Google…');
-  adminNonce = crypto.randomUUID();
-  const url = new URL(adminEndpoint);
-  url.searchParams.set('pagesBridge', adminNonce);
-  const left = Math.max(0, screenX + Math.floor((outerWidth - 470) / 2));
-  const top = Math.max(0, screenY + Math.floor((outerHeight - 440) / 2));
-  adminPopup = window.open(url.href, 'iaduan-google-admin', 'popup,width=470,height=440,left=' + left + ',top=' + top);
-  if (!adminPopup) {
-    disconnectAdmin('Benarkan popup Google dan cuba lagi.');
-    return;
+async function sendAdmin(method, args, loginOperation = false) {
+  if (!loginOperation && !adminToken) throw new Error('Log masuk Google diperlukan.');
+  const descriptions = {oauthBegin:'Membuka log masuk Google',oauthFinish:'Mengesahkan akaun Google'};
+  const finish = startLocalLoading(descriptions[method] || labels[method] || 'Menyemak sesi Admin');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  try {
+    const response = await fetch(adminEndpoint, {
+      method:'POST', credentials:'omit', cache:'no-store',
+      headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify({method,args,token:loginOperation ? '' : adminToken}),
+      signal:controller.signal
+    });
+    if (!response.ok) throw new Error('API Admin belum dapat dihubungi.');
+    const data = await response.json();
+    if (data.ok === true) return data.data;
+    if (data.code === 'AUTH' && !loginOperation) {
+      storeAdminToken('');
+      if (active) location.reload();
+    }
+    throw new Error(data.message || 'Operasi Admin belum dapat disahkan.');
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('Masa menunggu tamat. Semak status sebelum mencuba semula.');
+    if (error instanceof TypeError || error.name === 'SyntaxError') throw new Error('Sambungan ke API Admin gagal. Cuba lagi.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    finish();
   }
-  googleButton.disabled = true;
-  connectionText.textContent = 'Sahkan akaun ipvdvs@gmail.com dalam tetingkap Google.';
-  finishGoogle = startLocalLoading('Menunggu pengesahan Google');
-  adminTimer = setTimeout(() => {
-    finishGoogle();
-    googleButton.disabled = false;
-    connectionText.textContent = 'Jika Google gagal membuka Admin, gunakan tetingkap yang hanya log masuk ipvdvs@gmail.com.';
-  }, 18000);
-  adminWatch = setInterval(() => {
-    if (adminPopup && adminPopup.closed) disconnectAdmin('Tetingkap Google ditutup. Tekan Sign in with Google untuk menyambung semula.');
-  }, 750);
 }
-googleButton.addEventListener('click', openAdmin);
-
-window.addEventListener('message', event => {
-  if (mode !== 'admin' || !/^https:\/\/(?:[a-z0-9-]+-script\.googleusercontent\.com|script\.googleusercontent\.com|script\.google\.com)$/.test(event.origin)) return;
-  const data = event.data;
-  if (!adminPopup || !adminNonce || !event.source || !data || data.channel !== adminNonce || data.role !== 'admin') return;
-  if (data.type === 'iaduan:ready' && !adminBridge) {
-    clearTimeout(adminTimer);
-    finishGoogle();
-    adminBridge = event.source;
-    adminOrigin = event.origin;
-    googleButton.hidden = true;
-    showSignedIn({name:'ipvdvs@gmail.com'});
-    return;
-  }
-  if (event.source !== adminBridge || event.origin !== adminOrigin || data.type !== 'iaduan:result') return;
-  const call = adminCalls.get(data.id);
-  if (!call) return;
-  clearTimeout(call.timer);
-  adminCalls.delete(data.id);
-  if (data.ok === true) call.resolve(data.result);
-  else call.reject(new Error(typeof data.error === 'string' ? data.error : 'Operasi Admin tidak berjaya.'));
-});
 
 function requestAdmin(method, args) {
-  if (!adminBridge) return Promise.reject(new Error('Log masuk Google untuk meneruskan.'));
-  if (!['getAdminComplaints','getAdminComplaintImages','getAdminActionHistory','checkAdminActionSaveStatus','saveAdminAction'].includes(method)) {
+  if (!['getAdminComplaints','getAdminComplaintImages','getAdminActionHistory',
+    'checkAdminActionSaveStatus','saveAdminAction'].includes(method)) {
     return Promise.reject(new Error('Operasi Admin tidak tersedia.'));
   }
-  const finish = startLocalLoading(labels[method]);
-  return new Promise((resolve,reject) => {
-    const id = crypto.randomUUID();
-    const timer = setTimeout(() => {
-      adminCalls.delete(id);
-      reject(new Error('Masa menunggu tamat. Semak status sebelum menghantar semula.'));
-    }, 90000);
-    adminCalls.set(id, {timer,resolve,reject});
-    try {
-      adminBridge.postMessage({type:'iaduan:request',role:'admin',channel:adminNonce,id,method,args},adminOrigin);
-    } catch (error) {
-      clearTimeout(timer);
-      adminCalls.delete(id);
-      reject(new Error('Sambungan Admin terputus.'));
-    }
-  }).finally(finish);
+  return sendAdmin(method,args);
 }
+
+async function openAdmin() {
+  googleButton.disabled = true;
+  try {
+    const begin = await sendAdmin('oauthBegin', [], true);
+    const url = new URL(begin.url);
+    if (url.origin !== 'https://accounts.google.com' || url.pathname !== '/o/oauth2/v2/auth' ||
+        url.searchParams.get('state') !== begin.state || !/^[0-9a-f]{64}$/.test(begin.state)) {
+      throw new Error('Pautan pengesahan Google tidak sah.');
+    }
+    sessionStorage.setItem(adminStateKey,begin.state);
+    location.assign(url.href);
+  } catch (error) {
+    connectionText.textContent = error.message;
+    googleButton.disabled = false;
+  }
+}
+googleButton.addEventListener('click',openAdmin);
+
+function openAdminDashboard(profile) {
+  googleButton.hidden = true;
+  showSignedIn(profile);
+}
+
+async function disconnectAdmin() {
+  try { await sendAdmin('logout',[]); } catch (error) {}
+  storeAdminToken('');
+  location.reload();
+}
+
+async function restoreAdmin() {
+  if (mode !== 'admin') return;
+  googleButton.disabled = true;
+  try {
+    if (hasGoogleReturn) {
+      // Clear the one-use authorization code from the visible address immediately.
+      history.replaceState(null,'',location.pathname+'?view=admin');
+      const expected = sessionStorage.getItem(adminStateKey);
+      sessionStorage.removeItem(adminStateKey);
+      if (!expected || expected !== initialQuery.get('state')) {
+        throw new Error('Sesi pengesahan tidak sepadan. Tekan Sign in with Google semula.');
+      }
+      if (initialQuery.has('error')) throw new Error('Google tidak selesai mengesahkan akaun. Pilih ipvdvs@gmail.com dan cuba lagi.');
+      const result = await sendAdmin('oauthFinish',[initialQuery.get('code'),expected],true);
+      storeAdminToken(result.token);
+      openAdminDashboard(result.profile);
+      return;
+    }
+    adminToken = sessionStorage.getItem(adminSessionKey) || '';
+    if (adminToken) openAdminDashboard(await sendAdmin('session',[]));
+  } catch (error) {
+    storeAdminToken('');
+    connectionText.textContent = error.message;
+  } finally {
+    googleButton.disabled = false;
+  }
+}
+restoreAdmin();
 
 </script>
 </body>
