@@ -8,7 +8,7 @@ const PIN_GATEWAY_TTL_ = 20 * 60;
 let pinGatewayIdentity_ = null;
 
 function doGet() {
-  return pinGatewayOutput_({ok: true, service: 'iaduan-pin', version: 1});
+  return pinGatewayOutput_({ok: true, service: 'iaduan-pin', version: 2});
 }
 
 function doPost(e) {
@@ -152,6 +152,53 @@ function pinGatewayReceipt_(user, requestId) {
   return {found: false, requestId: id};
 }
 
+function pinGatewayComplaintStatuses_(sessionUser) {
+  const users = pinGatewayUsers_();
+  const user = users.find(entry => entry.id === sessionUser.id);
+  if (!user) throw pinGatewayError_('AUTH', 'Log masuk menggunakan PIN.');
+  const reporterName = pinGatewayReporterValue_(safeSheetText_(user.name));
+  const reporterEmail = pinGatewayReporterValue_(user.email);
+  const uniqueName = reporterName && users.filter(entry =>
+    pinGatewayReporterValue_(safeSheetText_(entry.name)) === reporterName).length === 1;
+  const uniqueEmail = reporterEmail && users.filter(entry =>
+    pinGatewayReporterValue_(entry.email) === reporterEmail).length === 1;
+
+  const sheet = getDevDatabase_().getSheetByName('ADUAN');
+  if (!sheet) throw pinGatewayError_('UNAVAILABLE', 'Senarai aduan belum dapat dimuatkan.');
+  const count = sheet.getLastRow() - 1;
+  if (count < 1) return [];
+  const statuses = Object.values(COMPLAINT_STATUS);
+  const reports = [];
+  for (const row of sheet.getRange(2, 1, count, 12).getValues()) {
+    const id = String(row[0] || '').trim();
+    if (!id) continue;
+    const email = pinGatewayReporterValue_(row[2]);
+    const ownReport = email
+      ? uniqueEmail && email === reporterEmail
+      : uniqueName && pinGatewayReporterValue_(row[3]) === reporterName;
+    if (!ownReport) continue;
+    const status = String(row[8] || '').trim().toUpperCase();
+    reports.push({
+      id: id,
+      filedAt: pinGatewayComplaintDate_(row[1]),
+      location: String(row[5] || ''),
+      status: statuses.includes(status) ? status : '',
+      updatedAt: pinGatewayComplaintDate_(row[11])
+    });
+  }
+  return reports.sort((a, b) => b.filedAt.localeCompare(a.filedAt) || b.id.localeCompare(a.id));
+}
+
+function pinGatewayReporterValue_(value) {
+  return String(value || '').trim().normalize('NFC').toLowerCase();
+}
+
+function pinGatewayComplaintDate_(value) {
+  return value instanceof Date && !isNaN(value.getTime())
+    ? Utilities.formatDate(value, 'Asia/Kuala_Lumpur', 'yyyy-MM-dd')
+    : '';
+}
+
 function pinGatewayDispatch_(request) {
   if (request.method === 'login') {
     if (request.args.length !== 1) throw pinGatewayError_('BAD_REQUEST', 'Permintaan log masuk tidak sah.');
@@ -168,6 +215,10 @@ function pinGatewayDispatch_(request) {
     }
     case 'getFormOptions': return {staff: [{id: user.id, name: user.name}]};
     case 'checkComplaintSubmissionStatus': return pinGatewayReceipt_(user, args[0]);
+    case 'getMyComplaintStatuses': {
+      if (args.length !== 0) throw pinGatewayError_('BAD_REQUEST', 'Format permintaan tidak sah.');
+      return pinGatewayComplaintStatuses_(user);
+    }
     case 'submitComplaint': {
       const form = args[0];
       if (!form || typeof form !== 'object' || Array.isArray(form)) {
