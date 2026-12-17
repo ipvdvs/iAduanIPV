@@ -3,9 +3,9 @@
 ## iADUAN IPV di GitHub Pages
 
 - [Borang Staf](https://ipvdvs.github.io/iAduanIPV/) menggunakan PIN enam digit yang sedia ada. Pengesahan PIN dibuat di Apps Script dan sesi disimpan dalam tab sehingga tamat atau pengguna log keluar.
-- [Dashboard Admin](https://ipvdvs.github.io/iAduanIPV/?view=admin) menggunakan **Sign in with Google** dan terhad kepada `ipvdvs@gmail.com`. Tetingkap sambungan Google perlu kekal terbuka sepanjang sesi Admin.
+- [Dashboard Admin](https://ipvdvs.github.io/iAduanIPV/?view=admin) menggunakan **Sign in with Google** dan terhad kepada `ipvdvs@gmail.com`. Google kembali ke dashboard selepas akaun disahkan. Sesi Admin adalah khusus untuk tab tersebut.
 - Antara muka menggunakan tema 3D Clay, popup berpusat, animasi loading dan butang **Pasang PWA**. Service worker menyimpan halaman dan manifest untuk akses asas luar talian.
-- GitHub Pages diterbitkan daripada `main/docs`. `gas-pages/PinGateway.gs` ialah API Staf. `gas-pages/PagesBridge.gs` menyimpan fungsi sambungan untuk deployment Admin yang terhad kepada pemilik Gmail.
+- GitHub Pages diterbitkan daripada `main/docs`. `gas-pages/PinGateway.gs` ialah API Staf. `gas-pages/AdminGoogleOAuth.gs` ialah API Admin. Simpan kelayakan OAuth dalam Script Properties projek Admin. Kebenaran Apps Script pemilik diperlukan untuk mengesahkan akaun dengan Google.
 
 Sistem pengurusan aduan kerosakan dan penyelenggaraan untuk Institut Pengurusan Veterinar (IPV), dengan sasaran Progressive Web App (PWA) yang ringkas dan mesra telefon pintar.
 
