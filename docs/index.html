@@ -2264,7 +2264,7 @@ const hasGoogleReturn = initialQuery.has('state') && (initialQuery.has('code') |
 const mode = initialQuery.get('view') === 'admin' || hasGoogleReturn ? 'admin' : 'staff';
 const endpoint = 'https://script.google.com/macros/s/AKfycbxSXsI8zN5KxCVF0rcF7AEp3WHoOUK2YkWqJbna_P7pKxYeBQg6SgcElacaF6JH043Bcg/exec';
 const sessionKey = 'iaduan-ipv-pin-session-v1';
-const labels = {
+const rpcOperationLabels = {
   login:'Mengesahkan PIN', session:'Menyemak sesi', logout:'Log keluar',
   getFormOptions:'Memuatkan borang', checkComplaintSubmissionStatus:'Menyemak rujukan aduan',
   submitComplaint:'Menghantar aduan dan gambar', getAdminComplaints:'Memuatkan aduan',
@@ -2351,9 +2351,9 @@ function keepSession(value) {
 
 async function requestBackend(method, args) {
   if (mode === 'admin') return requestAdmin(method, args);
-  if (!Object.hasOwn(labels, method)) throw new Error('Operasi tidak tersedia.');
+  if (!Object.hasOwn(rpcOperationLabels, method)) throw new Error('Operasi tidak tersedia.');
   if (method !== 'login' && !token) throw new Error('Log masuk menggunakan PIN.');
-  const finish = startLocalLoading(labels[method]);
+  const finish = startLocalLoading(rpcOperationLabels[method]);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90000);
   try {
@@ -2387,7 +2387,7 @@ function rpcHandlers(success = () => {}, failure = error => pwaAlert(error.messa
     withSuccessHandler: callback => rpcHandlers(callback, failure),
     withFailureHandler: callback => rpcHandlers(success, callback)
   };
-  for (const method of Object.keys(labels)) {
+  for (const method of Object.keys(rpcOperationLabels)) {
     handlers[method] = (...args) => requestBackend(method, args).then(success, failure);
   }
   return handlers;
@@ -2504,7 +2504,7 @@ function storeAdminToken(value) {
 async function sendAdmin(method, args, loginOperation = false) {
   if (!loginOperation && !adminToken) throw new Error('Log masuk Google diperlukan.');
   const descriptions = {oauthBegin:'Membuka log masuk Google',oauthFinish:'Mengesahkan akaun Google'};
-  const finish = startLocalLoading(descriptions[method] || labels[method] || 'Menyemak sesi Admin');
+  const finish = startLocalLoading(descriptions[method] || rpcOperationLabels[method] || 'Menyemak sesi Admin');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90000);
   try {
