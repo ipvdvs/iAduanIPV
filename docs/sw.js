@@ -1,4 +1,4 @@
-const cacheName = 'iaduan-ipv-shell-v3';
+const cacheName = 'iaduan-ipv-shell-v4';
 const prefix = 'iaduan-ipv-shell-';
 const shell = new URL('./index.html', self.location).href;
 const manifest = new URL('./iaduan.webmanifest', self.location).href;
