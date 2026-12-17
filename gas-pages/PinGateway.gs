@@ -5,10 +5,20 @@
  */
 const PIN_GATEWAY_ATTEMPTS_ = 'IADUAN_PIN_GATEWAY_ATTEMPTS_V1';
 const PIN_GATEWAY_TTL_ = 20 * 60;
+const PIN_GATEWAY_MAIN_LOCATIONS_ = Object.freeze([
+  'Asrama',
+  'Blok latihan 1',
+  'Blok Latihan 2',
+  'Surau',
+  'Dewan makan',
+  'Pejabat pentadbiran',
+  'Kuarters',
+  'Lain-lain'
+]);
 let pinGatewayIdentity_ = null;
 
 function doGet() {
-  return pinGatewayOutput_({ok: true, service: 'iaduan-pin', version: 2});
+  return pinGatewayOutput_({ok: true, service: 'iaduan-pin', version: 3});
 }
 
 function doPost(e) {
@@ -199,6 +209,15 @@ function pinGatewayComplaintDate_(value) {
     : '';
 }
 
+function pinGatewayLocation_(mainLocation, detail) {
+  // Old installations submit only the original free-text location.
+  if (mainLocation === undefined) return detail;
+  if (!PIN_GATEWAY_MAIN_LOCATIONS_.includes(mainLocation)) {
+    throw pinGatewayError_('BAD_REQUEST', 'Sila pilih lokasi utama yang sah.');
+  }
+  return mainLocation + ' — ' + detail;
+}
+
 function pinGatewayDispatch_(request) {
   if (request.method === 'login') {
     if (request.args.length !== 1) throw pinGatewayError_('BAD_REQUEST', 'Permintaan log masuk tidak sah.');
@@ -213,7 +232,10 @@ function pinGatewayDispatch_(request) {
       CacheService.getScriptCache().remove('ipvs:' + pinGatewayDigest_(request.token));
       return {signedOut: true};
     }
-    case 'getFormOptions': return {staff: [{id: user.id, name: user.name}]};
+    case 'getFormOptions': return {
+      staff: [{id: user.id, name: user.name}],
+      mainLocations: PIN_GATEWAY_MAIN_LOCATIONS_
+    };
     case 'checkComplaintSubmissionStatus': return pinGatewayReceipt_(user, args[0]);
     case 'getMyComplaintStatuses': {
       if (args.length !== 0) throw pinGatewayError_('BAD_REQUEST', 'Format permintaan tidak sah.');
@@ -226,6 +248,7 @@ function pinGatewayDispatch_(request) {
       }
       return submitComplaintForPinSession_({
         staffId: user.id,
+        mainLocation: form.mainLocation,
         location: form.location,
         description: form.description,
         images: form.images,
@@ -251,7 +274,7 @@ function submitComplaintForPinSession_(payload) {
 
   const requestId = normaliseComplaintRequestId_(payload.requestId);
 
-  const location = String(
+  let location = String(
     payload.location || ''
   ).trim();
 
@@ -274,6 +297,8 @@ if (location.length > 150) {
     'Lokasi tidak boleh melebihi 150 aksara.'
   );
 }
+
+  location = pinGatewayLocation_(payload.mainLocation, location);
 
   if (description.length < 5 ||
       description.length > 2000) {
