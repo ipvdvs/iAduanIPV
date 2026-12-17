@@ -1,4 +1,4 @@
-const cacheName = 'iaduan-ipv-shell-v4';
+const cacheName = 'iaduan-ipv-shell-v5';
 const prefix = 'iaduan-ipv-shell-';
 const shell = new URL('./index.html', self.location).href;
 const manifest = new URL('./iaduan.webmanifest', self.location).href;
@@ -17,6 +17,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
   const url = new URL(request.url);
   if (request.mode === 'navigate') {
+    if (url.searchParams.has('state') &&
+        (url.searchParams.has('code') || url.searchParams.has('error'))) return;
     const scope = new URL(self.registration.scope);
     if (url.pathname !== scope.pathname && url.pathname !== new URL(shell).pathname) return;
     event.respondWith(fetch(request).then(async response => {
