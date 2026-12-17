@@ -124,6 +124,16 @@ dialog[open] {animation:dialog-in .18s ease-out}
 .pin-login {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pin-login label {margin:0}
 .pin-login input {width:110px;letter-spacing:.2em}
+.staff-views,.staff-status-header {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.staff-views {margin-bottom:20px}
+.staff-status-panel {padding:clamp(16px,4vw,28px);background:#fffdf6;border-radius:24px;box-shadow:var(--deep-shadow)}
+.staff-status-header {justify-content:space-between}
+.staff-status-header h2 {margin:0}
+.staff-status-list {display:grid;gap:12px;list-style:none;margin:16px 0 0;padding:0}
+.staff-status-list li {padding:14px;border-radius:16px;background:#e9f3ec;overflow-wrap:anywhere}
+.staff-status-list li div {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.staff-status-list p {color:#375d52;margin:.45rem 0 0;font-size:.9rem}
+.staff-status-label {border-radius:20px;padding:.3rem .65rem;background:#cae4d3;color:#1b453b;font-weight:700}
 
 button.google-login {display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 15px;border:1px solid #747775;border-radius:999px;background:#fff;color:#1f1f1f;box-shadow:none;font:500 14px Roboto,Arial,sans-serif;letter-spacing:.25px}
 button.google-login:hover:not(:disabled) {transform:none;background:#f8fafd}
@@ -168,6 +178,11 @@ button.google-login:hover:not(:disabled) {transform:none;background:#f8fafd}
   <footer>Institut Pengurusan Veterinar</footer>
 </main>
 <template id="staff-markup">
+<nav class="staff-views" aria-label="Borang dan status aduan">
+  <button id="staffReportTab" class="primary" type="button" aria-pressed="true" aria-controls="staffReportPanel">Buat Aduan</button>
+  <button id="staffStatusTab" type="button" aria-pressed="false" aria-controls="staffStatusPanel">Aduan Saya</button>
+</nav>
+<div id="staffReportPanel">
 <section aria-label="Kandungan aplikasi">
     <div class="card" id="formCard">
       <h2>Laporkan Kerosakan</h2>
@@ -269,6 +284,15 @@ button.google-login:hover:not(:disabled) {transform:none;background:#f8fafd}
   <footer>
     iADUAN IPV v0.3 — Versi Pembangunan
   </footer>
+</div>
+<section id="staffStatusPanel" class="staff-status-panel" aria-labelledby="staffStatusHeading" hidden>
+  <div class="staff-status-header">
+    <h2 id="staffStatusHeading">Aduan Saya</h2>
+    <button id="staffStatusRefresh" type="button">Muat Semula</button>
+  </div>
+  <p id="staffStatusMessage" role="status" aria-live="polite"></p>
+  <ul id="staffStatusList" class="staff-status-list"></ul>
+</section>
 </template>
 <template id="admin-markup">
 <section aria-label="Kandungan aplikasi">
@@ -750,6 +774,72 @@ document.getElementById('images')
       restorePendingSubmission();
     });
   
+
+(() => {
+  const reportTab = document.getElementById('staffReportTab');
+  const statusTab = document.getElementById('staffStatusTab');
+  const reportPanel = document.getElementById('staffReportPanel');
+  const statusPanel = document.getElementById('staffStatusPanel');
+  const refresh = document.getElementById('staffStatusRefresh');
+  const message = document.getElementById('staffStatusMessage');
+  const list = document.getElementById('staffStatusList');
+  const statuses = {
+    BAHARU: 'Baharu',
+    DALAM_SEMAKAN: 'Dalam Semakan',
+    DALAM_TINDAKAN: 'Dalam Tindakan',
+    SELESAI: 'Selesai',
+    DITOLAK: 'Ditolak'
+  };
+  const formatDate = value => value.split('-').reverse().join('/');
+
+  function renderReport(record) {
+    const item = document.createElement('li');
+    const summary = document.createElement('div');
+    const reference = document.createElement('strong');
+    const status = document.createElement('span');
+    const dates = document.createElement('p');
+    reference.textContent = record.location ? record.id + ' · ' + record.location : record.id;
+    status.className = 'staff-status-label';
+    status.textContent = statuses[record.status] || 'Status belum disahkan';
+    dates.textContent = [
+      record.filedAt ? 'Dihantar ' + formatDate(record.filedAt) : '',
+      record.updatedAt ? 'Dikemas kini ' + formatDate(record.updatedAt) : ''
+    ].filter(Boolean).join(' · ');
+    summary.append(reference, status);
+    item.append(summary, dates);
+    return item;
+  }
+
+  async function loadStatuses() {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    message.textContent = 'Memuatkan aduan…';
+    list.replaceChildren();
+    try {
+      const records = await requestBackend('getMyComplaintStatuses', []);
+      list.replaceChildren(...records.map(renderReport));
+      message.textContent = records.length ? '' : 'Belum ada aduan untuk dipaparkan.';
+    } catch (error) {
+      message.textContent = error.message || 'Aduan belum dapat dimuatkan. Cuba lagi.';
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  function showStatuses(show) {
+    reportPanel.hidden = show;
+    statusPanel.hidden = !show;
+    reportTab.classList.toggle('primary', !show);
+    statusTab.classList.toggle('primary', show);
+    reportTab.setAttribute('aria-pressed', String(!show));
+    statusTab.setAttribute('aria-pressed', String(show));
+    if (show) loadStatuses();
+  }
+
+  reportTab.addEventListener('click', () => showStatuses(false));
+  statusTab.addEventListener('click', () => showStatuses(true));
+  refresh.addEventListener('click', loadStatuses);
+})();
 
 </script>
 <script type="text/plain" id="admin-controller">
@@ -2267,6 +2357,7 @@ const sessionKey = 'iaduan-ipv-pin-session-v1';
 const rpcOperationLabels = {
   login:'Mengesahkan PIN', session:'Menyemak sesi', logout:'Log keluar',
   getFormOptions:'Memuatkan borang', checkComplaintSubmissionStatus:'Menyemak rujukan aduan',
+  getMyComplaintStatuses:'Memuatkan aduan saya',
   submitComplaint:'Menghantar aduan dan gambar', getAdminComplaints:'Memuatkan aduan',
   getAdminComplaintImages:'Memuatkan gambar', getAdminActionHistory:'Memuatkan sejarah tindakan',
   checkAdminActionSaveStatus:'Menyemak simpanan tindakan', saveAdminAction:'Menyimpan tindakan'
