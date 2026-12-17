@@ -199,20 +199,24 @@ button.google-login:hover:not(:disabled) {transform:none;background:#f8fafd}
 
         
 
-        <label for="location">
-  Lokasi kerosakan
+        <label for="mainLocation">Lokasi Utama</label>
+<select id="mainLocation" required>
+  <option value="">Memuatkan lokasi selepas log masuk</option>
+</select>
+
+<label for="location">
+  Lokasi Kerosakan
 </label>
 
 <textarea
   id="location"
-  placeholder="Contoh: Bilik Latihan 3, berhampiran pintu masuk"
+  placeholder="Contoh: Tandas lelaki tingkat 1, paip sinki kedua"
   maxlength="150"
   rows="2"
   required></textarea>
 
 <p class="hint">
-  Nyatakan bangunan, bilik atau tanda tempat
-  berhampiran supaya lokasi mudah dikenal pasti.
+  Nyatakan tingkat, bilik atau tanda tempat supaya lokasi tepat mudah dikenal pasti.
 </p>
 
         <label for="description">
@@ -655,6 +659,11 @@ document.getElementById('images')
             staffField.value = data.staff[0].id;
             staffField.disabled = true;
           }
+          if (!Array.isArray(data.mainLocations) || !data.mainLocations.length) {
+            showError('Senarai lokasi utama belum tersedia. Muat semula halaman atau hubungi urus setia.');
+            return;
+          }
+          fillSelect('mainLocation', data.mainLocations, 'Pilih lokasi utama');
           formReady = true;
           submitBtn.disabled = recoveringPending;
         })
@@ -695,6 +704,7 @@ document.getElementById('images')
           const payload = {
             staffId:
               document.getElementById('staff').value,
+            mainLocation: document.getElementById('mainLocation').value,
             location:
               document.getElementById('location').value,
             description:
