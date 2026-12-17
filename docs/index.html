@@ -124,6 +124,10 @@ dialog[open] {animation:dialog-in .18s ease-out}
 .pin-login label {margin:0}
 .pin-login input {width:110px;letter-spacing:.2em}
 
+button.google-login {display:inline-flex;align-items:center;gap:10px;min-height:42px;padding:0 15px;border:1px solid #747775;border-radius:999px;background:#fff;color:#1f1f1f;box-shadow:none;font:500 14px Roboto,Arial,sans-serif;letter-spacing:.25px}
+button.google-login:hover:not(:disabled) {transform:none;background:#f8fafd}
+.google-mark {flex:none;display:block}
+
 </style>
 </head>
 <body>
@@ -147,6 +151,15 @@ dialog[open] {animation:dialog-in .18s ease-out}
       <input id="loginPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" minlength="6" required>
       <button class="primary" id="loginButton" type="submit">Log Masuk</button>
     </form>
+    <button id="googleLogin" class="google-login" type="button" hidden>
+      <svg class="google-mark" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.66-.34-3.93H24v7.43h11c-.47 2.43-1.81 4.49-3.86 5.85v4.86h6.63c3.88-3.58 5.84-8.85 5.84-14.21z"/>
+        <path fill="#34A853" d="M24 44c5.51 0 10.14-1.82 13.52-4.93l-6.45-4.99c-1.8 1.2-4.09 1.93-7.07 1.93-5.33 0-9.86-3.6-11.48-8.44H5.87v5.14C9.24 39.4 16.12 44 24 44z"/>
+        <path fill="#FBBC05" d="M12.52 27.57a12 12 0 0 1 0-7.14v-5.14H5.87a20 20 0 0 0 0 17.42l6.65-5.14z"/>
+        <path fill="#EA4335" d="M24 11.99c3 0 5.69 1.03 7.81 3.06l5.85-5.85C34.13 5.9 29.5 4 24 4 16.12 4 9.24 8.6 5.87 15.29l6.65 5.14C14.14 15.59 18.67 11.99 24 11.99z"/>
+      </svg>
+      <span>Sign in with Google</span>
+    </button>
     <button id="logoutButton" type="button" hidden>Log Keluar</button>
   </section>
   <p id="activity" class="activity" role="status" aria-live="polite" hidden></p>
@@ -2334,6 +2347,7 @@ function keepSession(value) {
 }
 
 async function requestBackend(method, args) {
+  if (mode === 'admin') return requestAdmin(method, args);
   if (!Object.hasOwn(labels, method)) throw new Error('Operasi tidak tersedia.');
   if (method !== 'login' && !token) throw new Error('Log masuk menggunakan PIN.');
   const finish = startLocalLoading(labels[method]);
@@ -2378,10 +2392,6 @@ function rpcHandlers(success = () => {}, failure = error => pwaAlert(error.messa
 const pwaRpc = {get run() {return rpcHandlers();}};
 
 function showSignedIn(profile) {
-  if (mode === 'admin' && profile.role !== 'admin') {
-    connectionText.textContent = 'PIN ini untuk Staf. Pilih tab Staf atau masukkan PIN Admin.';
-    return false;
-  }
   active = true;
   connectionText.textContent = 'Log masuk sebagai ' + profile.name;
   loginForm.hidden = true;
@@ -2410,6 +2420,10 @@ loginForm.addEventListener('submit', async event => {
 });
 logoutButton.addEventListener('click', async () => {
   logoutButton.disabled = true;
+  if (mode === 'admin') {
+    disconnectAdmin('Sesi Admin tamat.');
+    return;
+  }
   try {await requestBackend('logout', []);} catch (error) {}
   keepSession('');
   location.reload();
@@ -2417,6 +2431,9 @@ logoutButton.addEventListener('click', async () => {
 
 if (mode === 'admin') {
   document.title = 'Urus Setia · iADUAN IPV';
+  loginForm.hidden = true;
+  document.getElementById('googleLogin').hidden = false;
+  connectionText.textContent = 'Akses Admin untuk ipvdvs@gmail.com.';
   document.getElementById('heroTitle').textContent = 'Dashboard Urus Setia';
   document.getElementById('heroCopy').textContent = 'Semak aduan kerosakan, rekod tindakan dan laporan bulanan.';
 }
@@ -2462,10 +2479,109 @@ window.addEventListener('offline', () => {
 });
 window.addEventListener('online', () => {
   if (active) connectionText.textContent = 'Sesi log masuk aktif.';
-  else connectionText.textContent = 'Masukkan PIN enam digit untuk memulakan sesi.';
+  else connectionText.textContent = mode === 'admin' ? 'Akses Admin untuk ipvdvs@gmail.com.' : 'Masukkan PIN enam digit untuk memulakan sesi.';
 });
-restoreSession();
+if (mode === 'staff') restoreSession();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+const adminEndpoint = 'https://script.google.com/macros/s/AKfycbzbnYMaGiLhjZqGC0BtOqYDBkbVSwmAQ4VDxqT5GFeSGXUdDje88H6okKTFJczHBF02/exec';
+const googleButton = document.getElementById('googleLogin');
+const adminCalls = new Map();
+let adminPopup, adminBridge, adminOrigin, adminNonce, adminTimer, adminWatch;
+let finishGoogle = () => {};
+
+function disconnectAdmin(message) {
+  clearTimeout(adminTimer);
+  clearInterval(adminWatch);
+  finishGoogle();
+  adminBridge = null;
+  adminOrigin = null;
+  adminNonce = null;
+  if (adminPopup && !adminPopup.closed) adminPopup.close();
+  adminPopup = null;
+  for (const call of adminCalls.values()) {
+    clearTimeout(call.timer);
+    call.reject(new Error('Sambungan Admin telah tamat. Log masuk semula.'));
+  }
+  adminCalls.clear();
+  if (active) {
+    location.reload();
+    return;
+  }
+  googleButton.disabled = false;
+  connectionText.textContent = message;
+}
+
+function openAdmin() {
+  if (adminPopup) disconnectAdmin('Membuka tetingkap Google…');
+  adminNonce = crypto.randomUUID();
+  const url = new URL(adminEndpoint);
+  url.searchParams.set('pagesBridge', adminNonce);
+  const left = Math.max(0, screenX + Math.floor((outerWidth - 470) / 2));
+  const top = Math.max(0, screenY + Math.floor((outerHeight - 440) / 2));
+  adminPopup = window.open(url.href, 'iaduan-google-admin', 'popup,width=470,height=440,left=' + left + ',top=' + top);
+  if (!adminPopup) {
+    disconnectAdmin('Benarkan popup Google dan cuba lagi.');
+    return;
+  }
+  googleButton.disabled = true;
+  connectionText.textContent = 'Sahkan akaun ipvdvs@gmail.com dalam tetingkap Google.';
+  finishGoogle = startLocalLoading('Menunggu pengesahan Google');
+  adminTimer = setTimeout(() => {
+    finishGoogle();
+    googleButton.disabled = false;
+    connectionText.textContent = 'Jika Google gagal membuka Admin, gunakan tetingkap yang hanya log masuk ipvdvs@gmail.com.';
+  }, 18000);
+  adminWatch = setInterval(() => {
+    if (adminPopup && adminPopup.closed) disconnectAdmin('Tetingkap Google ditutup. Tekan Sign in with Google untuk menyambung semula.');
+  }, 750);
+}
+googleButton.addEventListener('click', openAdmin);
+
+window.addEventListener('message', event => {
+  if (mode !== 'admin' || !/^https:\/\/(?:[a-z0-9-]+-script\.googleusercontent\.com|script\.googleusercontent\.com|script\.google\.com)$/.test(event.origin)) return;
+  const data = event.data;
+  if (!adminPopup || !adminNonce || !event.source || !data || data.channel !== adminNonce || data.role !== 'admin') return;
+  if (data.type === 'iaduan:ready' && !adminBridge) {
+    clearTimeout(adminTimer);
+    finishGoogle();
+    adminBridge = event.source;
+    adminOrigin = event.origin;
+    googleButton.hidden = true;
+    showSignedIn({name:'ipvdvs@gmail.com'});
+    return;
+  }
+  if (event.source !== adminBridge || event.origin !== adminOrigin || data.type !== 'iaduan:result') return;
+  const call = adminCalls.get(data.id);
+  if (!call) return;
+  clearTimeout(call.timer);
+  adminCalls.delete(data.id);
+  if (data.ok === true) call.resolve(data.result);
+  else call.reject(new Error(typeof data.error === 'string' ? data.error : 'Operasi Admin tidak berjaya.'));
+});
+
+function requestAdmin(method, args) {
+  if (!adminBridge) return Promise.reject(new Error('Log masuk Google untuk meneruskan.'));
+  if (!['getAdminComplaints','getAdminComplaintImages','getAdminActionHistory','checkAdminActionSaveStatus','saveAdminAction'].includes(method)) {
+    return Promise.reject(new Error('Operasi Admin tidak tersedia.'));
+  }
+  const finish = startLocalLoading(labels[method]);
+  return new Promise((resolve,reject) => {
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => {
+      adminCalls.delete(id);
+      reject(new Error('Masa menunggu tamat. Semak status sebelum menghantar semula.'));
+    }, 90000);
+    adminCalls.set(id, {timer,resolve,reject});
+    try {
+      adminBridge.postMessage({type:'iaduan:request',role:'admin',channel:adminNonce,id,method,args},adminOrigin);
+    } catch (error) {
+      clearTimeout(timer);
+      adminCalls.delete(id);
+      reject(new Error('Sambungan Admin terputus.'));
+    }
+  }).finally(finish);
+}
 
 </script>
 </body>
