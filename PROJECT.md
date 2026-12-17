@@ -1,14 +1,14 @@
 # Pelan Projek iADUAN IPV
 
-## Fasa GitHub Pages dan PWA DEV — 16 Disember 2026
+## Fasa GitHub Pages dan PWA DEV · 17 Disember 2026
 
-GitHub Pages di `https://ipvdvs.github.io/iAduanIPV/` menyampaikan halaman Staf dan laluan `?view=admin`. Halaman menggunakan tema 3D Clay, dialog responsif dan animasi loading. Manifest PWA dan service worker berada di `docs/`.
+GitHub Pages menyampaikan halaman Staf dan laluan `?view=admin`. Halaman menggunakan tema 3D Clay, dialog responsif dan animasi loading. Manifest dan service worker disimpan dalam `docs/`.
 
-Apps Script kekal sebagai backend. Tetingkap Google membuka sambungan `pagesBridge` pada deployment masing-masing. Fungsi `iaduanPagesRpc` mengehadkan kaedah yang boleh digunakan mengikut peranan dan menyemak identiti di pelayan. Semakan PIN dan pemulihan UUID menggunakan fungsi sedia ada. GitHub Pages menerbitkan antara muka awam, sementara operasi dan data kekal di bawah akses Gmail DEV.
+Staf log masuk dengan PIN unik enam digit yang sudah diprovision. API Staf menggunakan balasan JSON dan mengesahkan PIN dengan hash sedia ada, mengenakan had percubaan dan mengikat operasi kepada sesi. Sesi Staf hanya boleh mengakses borang sendiri, menghantar aduan dan menyemak rujukan sendiri. Fungsi Admin dikeluarkan daripada API PIN.
 
-Halaman Staf dan Admin telah dibuka melalui Pages. Dialog makluman laporan telah diperiksa dalam browser. Sesi Chrome biasa yang mempunyai berbilang akaun Google gagal membuka popup backend, jadi semakan operasi sebenar melalui Pages menggunakan sesi Google pemilik tunggal.
+Admin log masuk melalui tetingkap Google. Apps Script menyemak identiti Google dan memberi akses hanya kepada `ipvdvs@gmail.com`. Data aduan dan tindakan kekal di Apps Script dan Google Sheets. GitHub Pages menerbitkan muka depan PWA.
 
-Tarikh asas dokumentasi: 13 Oktober 2026.
+Borang Staf dibuka melalui PIN ujian menggunakan GitHub Pages. Pengguna dan PIN ujian kemudian dibuang. Halaman Admin memaparkan butang Google berlogo G, dan konfigurasi emel pemilik telah disahkan pada backend.
 
 ## Status terkini — Fasa 6.2 Final DEV checkpoint
 
