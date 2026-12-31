@@ -1380,6 +1380,8 @@ const PENDING_ACTION_KEY = 'iaduan_ipv_admin_pending_action_v1';
 const ACTION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const COMPLAINT_ID_RE = /^IPV-[0-9]{4}-[0-9]{4,}$/;
 let pendingActionId = null;
+let retryChecked = false;
+let isConfirming = false;
 
 function readPendingAction_() {
   const raw = sessionStorage.getItem(PENDING_ACTION_KEY);
@@ -1438,12 +1440,15 @@ try {
 }
 
 checkSaveBtn.addEventListener('click', function() {
+  if (isSaving || isConfirming) return;
   if (!pendingActionId) {
     notice.textContent = 'Tiada ID permintaan untuk disemak.';
     notice.style.color = '#b91c1c';
     return;
   }
 
+  retryChecked = false;
+  saveBtn.disabled = true;
   checkSaveBtn.disabled = true;
   checkSaveBtn.textContent = 'Sedang menyemak...';
   notice.textContent = 'Menyemak rekod tindakan...';
@@ -1489,11 +1494,13 @@ if (pendingActionId !== checkedActionId) {
         notice.style.color = '#b91c1c';
       } else if (result && result.found === false &&
                  String(result.actionId || '').toLowerCase() === checkedActionId.toLowerCase()) {
+        retryChecked = true;
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Cuba Simpan Semula';
         notice.textContent =
-          'ID tindakan belum ditemui. ' +
-          'Status simpanan masih belum pasti. ' +
-          'Jangan hantar semula secara automatik.';
-        notice.style.color = '#b91c1c';
+          'Rekod belum ditemui. Isi semula butiran tindakan jika perlu, kemudian tekan Cuba Simpan Semula. ' +
+          'Sistem akan guna ID cubaan asal untuk mengelakkan pendua.';
+        notice.style.color = '#64748b';
       } else {
         notice.textContent =
           'Respons semakan tidak sah atau ID tidak sepadan. ' +
@@ -1515,28 +1522,7 @@ if (pendingActionId !== checkedActionId) {
 
 
 saveBtn.addEventListener('click', async function() {
-  if (isSaving) return;
-
-  // Fasa 6.2: Sekat simpanan jika ada permintaan belum disahkan.
-  let pendingRecord;
-
-  try {
-    pendingRecord = sessionStorage.getItem(PENDING_ACTION_KEY);
-  } catch (error) {
-    notice.textContent =
-      'Tidak dapat menyemak rekod pemulihan. ' +
-      'Tindakan tidak dihantar.';
-    notice.style.color = '#b91c1c';
-    return;
-  }
-
-  if (pendingRecord) {
-    notice.textContent =
-      'Terdapat simpanan terdahulu yang belum disahkan. ' +
-      'Sila semak status simpanan sebelum membuat tindakan baharu.';
-    notice.style.color = '#b91c1c';
-    return;
-  }
+  if (isSaving || isConfirming || saveBtn.disabled) return;
 
     const payload = {
       complaintId: item.id,
@@ -1565,14 +1551,34 @@ saveBtn.addEventListener('click', async function() {
       return;
     }
 
-    if (!await pwaConfirm(
-      'Simpan tindakan untuk aduan ' +
-      item.id + '?'
-    )) {
+    isConfirming = true;
+    let confirmed;
+    try {
+      confirmed = await pwaConfirm('Simpan tindakan untuk aduan ' + item.id + '?');
+    } finally {
+      isConfirming = false;
+    }
+    if (!confirmed) return;
+
+  // Semak rekod sekali lagi selepas dialog pengesahan.
+  try {
+    const stored = readPendingAction_();
+    const matchedRetry = retryChecked && stored &&
+      stored.complaintId === item.id &&
+      stored.actionId === pendingActionId;
+    if ((stored || retryChecked) && !matchedRetry) {
+      saveBtn.disabled = true;
+      notice.textContent = 'Rekod cubaan telah berubah. Buka semula aduan dan semak status simpanan.';
+      notice.style.color = '#b91c1c';
       return;
     }
+  } catch (error) {
+    notice.textContent = 'Rekod pemulihan tidak dapat disemak. Tindakan belum dihantar.';
+    notice.style.color = '#b91c1c';
+    return;
+  }
 
-  // Fasa 6.1A: ID unik untuk permintaan tindakan.
+  // Cubaan semula mesti menggunakan ID asal yang sama.
   if (!pendingActionId) {
     if (
       !window.crypto ||
@@ -1611,7 +1617,9 @@ try {
   return;
 }
     isSaving = true;
+    retryChecked = false;
     saveBtn.disabled = true;
+    checkSaveBtn.hidden = true;
     button.disabled = true;
 
     saveBtn.textContent = 'Menyimpan...';
@@ -1621,6 +1629,8 @@ try {
     const submittedActionId = pendingActionId;
     pwaRpc.run
       .withSuccessHandler(function(result) {
+        isSaving = false;
+        button.disabled = false;
         if (pendingActionId !== submittedActionId) {
           notice.textContent = 'Keadaan borang berubah semasa simpanan. Semak rekod TINDAKAN secara manual.';
           notice.style.color = '#b91c1c';
@@ -1666,10 +1676,10 @@ try {
         }
       })
       .withFailureHandler(function(error) {
+        isSaving = false;
+        button.disabled = false;
         notice.textContent =
-          'Status simpanan belum dapat disahkan. ' +
-          'Semak tab TINDAKAN dan ADUAN sebelum ' +
-          'mencuba semula. ' +
+          'Status simpanan belum dapat disahkan. Tekan Semak Status Simpanan. ' +
           (error.message || '');
 
         notice.style.color = '#b91c1c';
