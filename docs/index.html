@@ -1725,7 +1725,11 @@ button.textContent = 'Menjana laporan…';
 const finishReport = startLocalLoading('Menjana laporan bulanan');
 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 try {
-  const report = buildMonthlyReportData(month, year);
+  const data = await requestBackend('getAdminComplaints', []);
+  if (!Array.isArray(data?.complaints)) {
+    throw new Error('Status terkini tidak dapat disahkan. Cuba jana laporan semula.');
+  }
+  const report = buildMonthlyReportData(month, year, data.complaints);
 
 
   // Fasa 5.0D-C: Buka pratonton laporan bulanan.
@@ -1744,10 +1748,9 @@ try {
 
 /**
  * Fasa 5.0D-B: Sediakan data laporan bulanan.
- * Membaca allComplaints sahaja.
- * Tiada perubahan pada Google Sheets.
+ * Gunakan senarai aduan yang baru dibaca daripada pelayan.
  */
-function buildMonthlyReportData(month, year) {
+function buildMonthlyReportData(month, year, complaints) {
   const activeStatuses = [
     'BAHARU',
     'DALAM_SEMAKAN',
@@ -1773,7 +1776,7 @@ function buildMonthlyReportData(month, year) {
   const previousPending = [];
   const issues = [];
 
-  allComplaints.forEach(function(item) {
+  complaints.forEach(function(item) {
     const id = String(item.id || '').trim();
     const dateText = String(item.date || '');
 
@@ -1896,6 +1899,14 @@ if (utc > todayUTC) {
  * Fasa 5.0D-C: Pratonton laporan bulanan.
  * Hanya memaparkan data, tanpa mengubah database.
  */
+const monthlyReportStatusLabels = Object.freeze({
+  BAHARU: 'Baharu',
+  DALAM_SEMAKAN: 'Dalam Semakan',
+  DALAM_TINDAKAN: 'Dalam Tindakan',
+  SELESAI: 'Selesai',
+  DITOLAK: 'Ditolak'
+});
+
 function buildMonthlyReportWorkbook(report) {
   const spreadsheetNamespace = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const packageRelationships = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -1906,13 +1917,9 @@ function buildMonthlyReportWorkbook(report) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-  const statusLabels = {
-    BAHARU: 'Baharu', DALAM_SEMAKAN: 'Dalam Semakan',
-    DALAM_TINDAKAN: 'Dalam Tindakan', SELESAI: 'Selesai', DITOLAK: 'Ditolak'
-  };
   const headers = ['No. rujukan', 'Tarikh aduan', 'Kerosakan', 'Lokasi', 'Status terkini'];
   const complaintRows = items => [headers, ...items.map(item => [
-    item.id, item.date, item.description, item.location, statusLabels[item.status] || item.status
+    item.id, item.date, item.description, item.location, monthlyReportStatusLabels[item.status] || item.status
   ])];
   const generatedAt = new Intl.DateTimeFormat('ms-MY', {
     timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short'
@@ -2170,11 +2177,12 @@ container.appendChild(reference);
 
 
   const summary = document.createElement('p');
-  summary.textContent =
-    'Jumlah: ' + report.counts.total +
-    ' | Selesai: ' + report.counts.selesai +
-    ' | Belum Selesai: ' + report.counts.belumSelesai +
-    ' | Ditolak: ' + report.counts.ditolak;
+  const totalsByStatus = Object.entries(monthlyReportStatusLabels)
+    .map(function([status, label]) {
+      const count = report.monthly.filter(item => item.status === status).length;
+      return label + ': ' + count;
+    });
+  summary.textContent = ['Jumlah: ' + report.counts.total, ...totalsByStatus].join(' | ');
   container.appendChild(summary);
 
   function addSection(title, records) {
@@ -2197,7 +2205,7 @@ container.appendChild(reference);
     const header = document.createElement('tr');
 
 
-['Bil.', 'Tarikh / Kerosakan / Lokasi', 'Status']
+['Bil.', 'Tarikh / Kerosakan / Lokasi', 'Status Terkini']
   .forEach(function(label, index) {
     const th = document.createElement('th');
 
@@ -2226,11 +2234,7 @@ container.appendChild(reference);
 
     records.forEach(function(item, index) {
       const tr = document.createElement('tr');
-      const status = item.status === 'SELESAI'
-        ? 'Selesai'
-        : item.status === 'DITOLAK'
-          ? 'Ditolak'
-          : 'Belum Selesai';
+      const status = monthlyReportStatusLabels[item.status] || item.status;
 
       const values = [
         String(index + 1),
